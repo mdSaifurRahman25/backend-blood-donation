@@ -3,6 +3,10 @@ import type { Request, Response } from "express";
 import cors from "cors";
 import { env } from "./config/env.js";
 import { connectDB, getDatabaseStatus } from "./config/db.js";
+import {
+  globalErrorHandler,
+  notFoundHandler,
+} from "./middlewares/errorHandler.js";
 
 const app = express();
 
@@ -26,6 +30,9 @@ app.get("/health", (_req: Request, res: Response) => {
 app.get("/", (_req: Request, res: Response) => {
   res.status(200).json({ ok: true, message: "Server is working..." });
 });
+
+app.use(notFoundHandler);
+app.use(globalErrorHandler);
 
 /**
  * Connects to MongoDB first, then starts listening for HTTP requests.

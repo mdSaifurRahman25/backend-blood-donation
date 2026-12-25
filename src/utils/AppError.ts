@@ -1,0 +1,13 @@
+/**
+ * Operational error with an explicit HTTP status code for API responses.
+ */
+export class AppError extends Error {
+  public readonly statusCode: number;
+
+  constructor(statusCode: number, message: string) {
+    super(message);
+    this.name = "AppError";
+    this.statusCode = statusCode;
+    Object.setPrototypeOf(this, new.target.prototype);
+  }
+}
