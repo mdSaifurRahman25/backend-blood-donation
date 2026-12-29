@@ -18,9 +18,21 @@ import contactRoutes from "./modules/contact/contact.routes.js";
 
 const app = express();
 
+const allowedOrigins = env.clientUrl
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
+
 app.use(
   cors({
-    origin: env.clientUrl,
+    origin(origin, callback) {
+      // Allow server-to-server requests, SSLCommerz callbacks, and configured client origins
+      if (!origin || allowedOrigins.includes(origin)) {
+        callback(null, true);
+        return;
+      }
+      callback(null, false);
+    },
     credentials: true,
   })
 );
