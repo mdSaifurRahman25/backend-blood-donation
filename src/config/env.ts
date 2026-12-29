@@ -29,4 +29,15 @@ export const env = {
   port: getPort("PORT", 5000),
   mongoUri: getEnvOrDefault("MONGODB_URI", ""),
   clientUrl: getEnvOrDefault("CLIENT_URL", "http://localhost:3000"),
+  serverUrl: getEnvOrDefault("SERVER_URL", "http://localhost:5000"),
+  jwtSecret: getEnvOrDefault("JWT_SECRET", "dev-bloodlink-jwt-secret-change-me"),
+  jwtExpiresIn: getEnvOrDefault("JWT_EXPIRES_IN", "7d"),
+  betterAuthSecret: getEnvOrDefault(
+    "BETTER_AUTH_SECRET",
+    "dev-bloodlink-better-auth-secret-change-me-32chars"
+  ),
+  sslcommerzStoreId: getEnvOrDefault("SSLCOMMERZ_STORE_ID", ""),
+  sslcommerzStorePassword: getEnvOrDefault("SSLCOMMERZ_STORE_PASSWORD", ""),
+  sslcommerzIsLive: getEnvOrDefault("SSLCOMMERZ_IS_LIVE", "false") === "true",
+  geminiApiKey: getEnvOrDefault("GEMINI_API_KEY", ""),
 } as const;

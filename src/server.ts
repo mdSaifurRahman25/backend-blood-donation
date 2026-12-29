@@ -7,6 +7,8 @@ import {
   globalErrorHandler,
   notFoundHandler,
 } from "./middlewares/errorHandler.js";
+import { getBetterAuthHandler } from "./modules/auth/auth.config.js";
+import authRoutes from "./modules/auth/auth.routes.js";
 
 const app = express();
 
@@ -16,6 +18,11 @@ app.use(
     credentials: true,
   })
 );
+
+app.all("/api/better-auth/*splat", (req, res, next) => {
+  return getBetterAuthHandler()(req, res, next);
+});
+
 app.use(express.json());
 
 app.get("/health", (_req: Request, res: Response) => {
@@ -30,6 +37,8 @@ app.get("/health", (_req: Request, res: Response) => {
 app.get("/", (_req: Request, res: Response) => {
   res.status(200).json({ ok: true, message: "Server is working..." });
 });
+
+app.use("/api/auth", authRoutes);
 
 app.use(notFoundHandler);
 app.use(globalErrorHandler);
