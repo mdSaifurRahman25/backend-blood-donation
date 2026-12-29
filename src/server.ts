@@ -9,6 +9,7 @@ import {
 } from "./middlewares/errorHandler.js";
 import { getBetterAuthHandler } from "./modules/auth/auth.config.js";
 import authRoutes from "./modules/auth/auth.routes.js";
+import userRoutes from "./modules/users/user.routes.js";
 
 const app = express();
 
@@ -39,6 +40,7 @@ app.get("/", (_req: Request, res: Response) => {
 });
 
 app.use("/api/auth", authRoutes);
+app.use("/api/users", userRoutes);
 
 app.use(notFoundHandler);
 app.use(globalErrorHandler);
