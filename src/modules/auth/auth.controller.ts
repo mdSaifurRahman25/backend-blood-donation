@@ -149,6 +149,8 @@ export async function loginUser(req: Request, res: Response): Promise<void> {
   });
 }
 
+import type { AuthenticatedRequest } from "../../middlewares/verifyJWT.js";
+
 export function logoutUser(_req: Request, res: Response): void {
   res.clearCookie("bloodlink_token", {
     httpOnly: true,
@@ -160,5 +162,38 @@ export function logoutUser(_req: Request, res: Response): void {
     ok: true,
     message: "Logged out successfully",
     data: null,
+  });
+}
+
+export function getCurrentUser(
+  req: AuthenticatedRequest,
+  res: Response
+): void {
+  if (!req.user) {
+    throw new AppError(401, "Not authenticated");
+  }
+  res.status(200).json({
+    ok: true,
+    data: {
+      user: serializeUser(req.user),
+    },
+  });
+}
+
+export function refreshJwtToken(
+  req: AuthenticatedRequest,
+  res: Response
+): void {
+  if (!req.user) {
+    throw new AppError(401, "Not authenticated");
+  }
+  const token = signAuthToken(req.user);
+  setAuthCookie(res, token);
+  res.status(200).json({
+    ok: true,
+    data: {
+      token,
+      user: serializeUser(req.user),
+    },
   });
 }
