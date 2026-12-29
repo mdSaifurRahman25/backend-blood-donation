@@ -142,3 +142,103 @@ export async function getMyDonationRequests(
     },
   });
 }
+
+export async function updateDonationRequest(
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> {
+  if (!req.user) {
+    throw new AppError(401, "Authentication required");
+  }
+
+  const requestId = req.params.id;
+  const existing = await DonationRequest.findById(requestId);
+  if (!existing) {
+    throw new AppError(404, "Donation request not found");
+  }
+
+  const isOwner = String(existing.requesterId) === String(req.user._id);
+  const isAdmin = req.user.role === "admin";
+  if (!isOwner && !isAdmin) {
+    throw new AppError(
+      403,
+      "Only the requester or an admin can edit this donation request"
+    );
+  }
+
+  const body = req.body as Record<string, unknown>;
+  const updates: Record<string, unknown> = {};
+
+  const stringFields = [
+    "recipientName",
+    "recipientDistrict",
+    "recipientUpazila",
+    "hospitalName",
+    "fullAddress",
+    "donationDate",
+    "donationTime",
+    "requestMessage",
+  ] as const;
+
+  for (const field of stringFields) {
+    if (typeof body[field] === "string") {
+      const trimmed = (body[field] as string).trim();
+      if (!trimmed) {
+        throw new AppError(400, `${field} cannot be empty`);
+      }
+      updates[field] = trimmed;
+    }
+  }
+
+  if (typeof body.bloodGroup === "string") {
+    const bg = body.bloodGroup.trim();
+    if (!BLOOD_GROUPS.includes(bg as BloodGroup)) {
+      throw new AppError(400, "Invalid blood group selected");
+    }
+    updates.bloodGroup = bg;
+  }
+
+  const updated = await DonationRequest.findByIdAndUpdate(
+    requestId,
+    { $set: updates },
+    { new: true, runValidators: true }
+  );
+
+  res.status(200).json({
+    ok: true,
+    message: "Donation request updated successfully",
+    data: updated,
+  });
+}
+
+export async function deleteDonationRequest(
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> {
+  if (!req.user) {
+    throw new AppError(401, "Authentication required");
+  }
+
+  const requestId = req.params.id;
+  const existing = await DonationRequest.findById(requestId);
+  if (!existing) {
+    throw new AppError(404, "Donation request not found");
+  }
+
+  const isOwner = String(existing.requesterId) === String(req.user._id);
+  const isAdmin = req.user.role === "admin";
+  if (!isOwner && !isAdmin) {
+    throw new AppError(
+      403,
+      "Only the requester or an admin can delete this donation request"
+    );
+  }
+
+  await existing.deleteOne();
+
+  res.status(200).json({
+    ok: true,
+    message: "Donation request deleted successfully",
+    data: { id: String(existing._id) },
+  });
+}
