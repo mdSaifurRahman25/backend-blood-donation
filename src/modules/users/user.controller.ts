@@ -83,3 +83,99 @@ export async function searchDonors(req: Request, res: Response): Promise<void> {
     data: donors,
   });
 }
+
+export async function listAllUsers(
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> {
+  const status =
+    typeof req.query.status === "string" ? req.query.status.trim() : "";
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 10));
+  const skip = (page - 1) * limit;
+
+  const filter: Record<string, unknown> = {};
+  if (status === "active" || status === "blocked") {
+    filter.status = status;
+  }
+
+  const [users, total] = await Promise.all([
+    User.find(filter).sort({ createdAt: -1 }).skip(skip).limit(limit),
+    User.countDocuments(filter),
+  ]);
+
+  res.status(200).json({
+    ok: true,
+    data: users.map(serializeUser),
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    },
+  });
+}
+
+export async function updateUserStatusByAdmin(
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> {
+  if (!req.user) throw new AppError(401, "Authentication required");
+
+  const targetId = req.params.id;
+  const body = req.body as Record<string, unknown>;
+  const status = typeof body.status === "string" ? body.status.trim() : "";
+
+  if (status !== "active" && status !== "blocked") {
+    throw new AppError(400, "Status must be either 'active' or 'blocked'");
+  }
+
+  if (String(req.user._id) === targetId && status === "blocked") {
+    throw new AppError(400, "You cannot block your own admin account");
+  }
+
+  const updated = await User.findByIdAndUpdate(
+    targetId,
+    { $set: { status } },
+    { new: true }
+  );
+  if (!updated) throw new AppError(404, "User not found");
+
+  res.status(200).json({
+    ok: true,
+    message: `User status updated to ${status}`,
+    data: serializeUser(updated),
+  });
+}
+
+export async function updateUserRoleByAdmin(
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> {
+  if (!req.user) throw new AppError(401, "Authentication required");
+
+  const targetId = req.params.id;
+  const body = req.body as Record<string, unknown>;
+  const role = typeof body.role === "string" ? body.role.trim() : "";
+
+  if (role !== "donor" && role !== "volunteer" && role !== "admin") {
+    throw new AppError(400, "Role must be 'donor', 'volunteer', or 'admin'");
+  }
+
+  if (String(req.user._id) === targetId && role !== "admin") {
+    throw new AppError(400, "You cannot demote your own admin account");
+  }
+
+  const updated = await User.findByIdAndUpdate(
+    targetId,
+    { $set: { role } },
+    { new: true }
+  );
+  if (!updated) throw new AppError(404, "User not found");
+
+  res.status(200).json({
+    ok: true,
+    message: `User role updated to ${role}`,
+    data: serializeUser(updated),
+  });
+}
