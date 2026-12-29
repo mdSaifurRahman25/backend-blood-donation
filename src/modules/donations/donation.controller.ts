@@ -287,3 +287,97 @@ export async function getDonationRequestById(
     data: item,
   });
 }
+
+export async function confirmDonation(
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> {
+  if (!req.user) {
+    throw new AppError(401, "Authentication required");
+  }
+
+  const requestId = req.params.id;
+  const item = await DonationRequest.findById(requestId);
+  if (!item) {
+    throw new AppError(404, "Donation request not found");
+  }
+
+  if (item.donationStatus !== "pending") {
+    throw new AppError(
+      400,
+      `Cannot donate to a request that is already "${item.donationStatus}"`
+    );
+  }
+
+  item.donationStatus = "inprogress";
+  item.donorInfo = {
+    name: req.user.name,
+    email: req.user.email,
+    donorId: req.user._id,
+  };
+
+  await item.save();
+
+  res.status(200).json({
+    ok: true,
+    message: "Thank you! Donation confirmed and marked in progress.",
+    data: item,
+  });
+}
+
+export async function updateDonationStatus(
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> {
+  if (!req.user) {
+    throw new AppError(401, "Authentication required");
+  }
+
+  const requestId = req.params.id;
+  const body = req.body as Record<string, unknown>;
+  const nextStatus =
+    typeof body.donationStatus === "string" ? body.donationStatus.trim() : "";
+
+  if (!DONATION_STATUSES.includes(nextStatus as DonationStatus)) {
+    throw new AppError(400, "Invalid donation status");
+  }
+
+  const item = await DonationRequest.findById(requestId);
+  if (!item) {
+    throw new AppError(404, "Donation request not found");
+  }
+
+  const isOwner = String(item.requesterId) === String(req.user._id);
+  const isStaff = req.user.role === "admin" || req.user.role === "volunteer";
+  if (!isOwner && !isStaff) {
+    throw new AppError(
+      403,
+      "You do not have permission to update this donation status"
+    );
+  }
+
+  if (isOwner && !isStaff) {
+    if (
+      item.donationStatus !== "inprogress" ||
+      (nextStatus !== "done" && nextStatus !== "canceled")
+    ) {
+      throw new AppError(
+        400,
+        "Requesters can only mark an in-progress request as done or canceled"
+      );
+    }
+  }
+
+  item.donationStatus = nextStatus as DonationStatus;
+  if (nextStatus === "pending") {
+    item.donorInfo = null;
+  }
+
+  await item.save();
+
+  res.status(200).json({
+    ok: true,
+    message: `Donation status updated to ${nextStatus}`,
+    data: item,
+  });
+}
