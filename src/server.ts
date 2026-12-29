@@ -11,6 +11,8 @@ import { getBetterAuthHandler } from "./modules/auth/auth.config.js";
 import authRoutes from "./modules/auth/auth.routes.js";
 import userRoutes from "./modules/users/user.routes.js";
 import donationRoutes from "./modules/donations/donation.routes.js";
+import fundRoutes from "./modules/funding/fund.routes.js";
+import statsRoutes from "./modules/stats/stats.routes.js";
 
 const app = express();
 
@@ -26,6 +28,7 @@ app.all("/api/better-auth/*splat", (req, res, next) => {
 });
 
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 
 app.get("/health", (_req: Request, res: Response) => {
   res.status(200).json({
@@ -43,6 +46,8 @@ app.get("/", (_req: Request, res: Response) => {
 app.use("/api/auth", authRoutes);
 app.use("/api/users", userRoutes);
 app.use("/api/donation-requests", donationRoutes);
+app.use("/api/funds", fundRoutes);
+app.use("/api/stats", statsRoutes);
 
 app.use(notFoundHandler);
 app.use(globalErrorHandler);
