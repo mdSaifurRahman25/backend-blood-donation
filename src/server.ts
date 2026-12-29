@@ -13,6 +13,8 @@ import userRoutes from "./modules/users/user.routes.js";
 import donationRoutes from "./modules/donations/donation.routes.js";
 import fundRoutes from "./modules/funding/fund.routes.js";
 import statsRoutes from "./modules/stats/stats.routes.js";
+import chatbotRoutes from "./modules/chatbot/chatbot.routes.js";
+import contactRoutes from "./modules/contact/contact.routes.js";
 
 const app = express();
 
@@ -48,6 +50,8 @@ app.use("/api/users", userRoutes);
 app.use("/api/donation-requests", donationRoutes);
 app.use("/api/funds", fundRoutes);
 app.use("/api/stats", statsRoutes);
+app.use("/api/chatbot", chatbotRoutes);
+app.use("/api/contact", contactRoutes);
 
 app.use(notFoundHandler);
 app.use(globalErrorHandler);
