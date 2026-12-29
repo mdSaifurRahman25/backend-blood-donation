@@ -4,16 +4,20 @@ import { requireActiveUser } from "../../middlewares/requireActiveUser.js";
 import {
   createDonationRequest,
   deleteDonationRequest,
+  getDonationRequestById,
   getMyDonationRequests,
+  getPublicPendingRequests,
   getRecentMyRequests,
   updateDonationRequest,
 } from "./donation.controller.js";
 
 const router = Router();
 
+router.get("/pending", getPublicPendingRequests);
 router.post("/", verifyJWT, requireActiveUser, createDonationRequest);
 router.get("/recent", verifyJWT, getRecentMyRequests);
 router.get("/my", verifyJWT, getMyDonationRequests);
+router.get("/:id", verifyJWT, getDonationRequestById);
 router.patch("/:id", verifyJWT, updateDonationRequest);
 router.delete("/:id", verifyJWT, deleteDonationRequest);
 

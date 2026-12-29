@@ -1,4 +1,4 @@
-import type { Response } from "express";
+import type { Request, Response } from "express";
 import type { AuthenticatedRequest } from "../../middlewares/verifyJWT.js";
 import { AppError } from "../../utils/AppError.js";
 import { BLOOD_GROUPS, type BloodGroup } from "../users/user.model.js";
@@ -240,5 +240,50 @@ export async function deleteDonationRequest(
     ok: true,
     message: "Donation request deleted successfully",
     data: { id: String(existing._id) },
+  });
+}
+
+export async function getPublicPendingRequests(
+  req: Request,
+  res: Response
+): Promise<void> {
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 12));
+  const skip = (page - 1) * limit;
+
+  const filter = { donationStatus: "pending" as const };
+  const [requests, total] = await Promise.all([
+    DonationRequest.find(filter)
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit),
+    DonationRequest.countDocuments(filter),
+  ]);
+
+  res.status(200).json({
+    ok: true,
+    data: requests,
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    },
+  });
+}
+
+export async function getDonationRequestById(
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> {
+  const requestId = req.params.id;
+  const item = await DonationRequest.findById(requestId);
+  if (!item) {
+    throw new AppError(404, "Donation request not found");
+  }
+
+  res.status(200).json({
+    ok: true,
+    data: item,
   });
 }
