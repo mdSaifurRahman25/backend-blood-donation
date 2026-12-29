@@ -2,7 +2,11 @@ import type { Response } from "express";
 import type { AuthenticatedRequest } from "../../middlewares/verifyJWT.js";
 import { AppError } from "../../utils/AppError.js";
 import { BLOOD_GROUPS, type BloodGroup } from "../users/user.model.js";
-import { DonationRequest } from "./donation.model.js";
+import {
+  DONATION_STATUSES,
+  DonationRequest,
+  type DonationStatus,
+} from "./donation.model.js";
 
 export async function createDonationRequest(
   req: AuthenticatedRequest,
@@ -75,5 +79,66 @@ export async function createDonationRequest(
     ok: true,
     message: "Blood donation request created successfully",
     data: created,
+  });
+}
+
+export async function getRecentMyRequests(
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> {
+  if (!req.user) {
+    throw new AppError(401, "Authentication required");
+  }
+
+  const requests = await DonationRequest.find({ requesterId: req.user._id })
+    .sort({ createdAt: -1 })
+    .limit(3);
+
+  res.status(200).json({
+    ok: true,
+    data: requests,
+  });
+}
+
+export async function getMyDonationRequests(
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> {
+  if (!req.user) {
+    throw new AppError(401, "Authentication required");
+  }
+
+  const rawStatus =
+    typeof req.query.status === "string" ? req.query.status.trim() : "";
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 10));
+  const skip = (page - 1) * limit;
+
+  const filter: Record<string, unknown> = { requesterId: req.user._id };
+  if (
+    rawStatus &&
+    rawStatus !== "all" &&
+    DONATION_STATUSES.includes(rawStatus as DonationStatus)
+  ) {
+    filter.donationStatus = rawStatus;
+  }
+
+  const [requests, total] = await Promise.all([
+    DonationRequest.find(filter)
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit),
+    DonationRequest.countDocuments(filter),
+  ]);
+
+  res.status(200).json({
+    ok: true,
+    data: requests,
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    },
   });
 }
