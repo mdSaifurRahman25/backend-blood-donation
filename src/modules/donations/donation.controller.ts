@@ -381,3 +381,42 @@ export async function updateDonationStatus(
     data: item,
   });
 }
+
+export async function getAllDonationRequests(
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> {
+  const rawStatus =
+    typeof req.query.status === "string" ? req.query.status.trim() : "";
+  const page = Math.max(1, Number(req.query.page) || 1);
+  const limit = Math.min(50, Math.max(1, Number(req.query.limit) || 10));
+  const skip = (page - 1) * limit;
+
+  const filter: Record<string, unknown> = {};
+  if (
+    rawStatus &&
+    rawStatus !== "all" &&
+    DONATION_STATUSES.includes(rawStatus as DonationStatus)
+  ) {
+    filter.donationStatus = rawStatus;
+  }
+
+  const [requests, total] = await Promise.all([
+    DonationRequest.find(filter)
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(limit),
+    DonationRequest.countDocuments(filter),
+  ]);
+
+  res.status(200).json({
+    ok: true,
+    data: requests,
+    meta: {
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    },
+  });
+}
