@@ -44,12 +44,18 @@ export async function connectDB(): Promise<typeof mongoose> {
   }
 
   if (!connectionPromise) {
-    connectionPromise = mongoose.connect(env.mongoUri).then((conn) => {
-      console.log(
-        `MongoDB connected: ${conn.connection.host}/${conn.connection.name}`
-      );
-      return conn;
-    });
+    connectionPromise = mongoose
+      .connect(env.mongoUri)
+      .then((conn) => {
+        console.log(
+          `MongoDB connected: ${conn.connection.host}/${conn.connection.name}`
+        );
+        return conn;
+      })
+      .catch((err) => {
+        connectionPromise = null;
+        throw err;
+      });
   }
 
   return connectionPromise;
