@@ -1,8 +1,42 @@
-import type { Response } from "express";
+import type { Request, Response } from "express";
 import type { AuthenticatedRequest } from "../../middlewares/verifyJWT.js";
 import { User } from "../users/user.model.js";
 import { DonationRequest } from "../donations/donation.model.js";
 import { Fund } from "../funding/fund.model.js";
+
+export async function getPublicStats(
+  _req: Request,
+  res: Response
+): Promise<void> {
+  const [
+    totalActiveDonors,
+    totalRequests,
+    pendingRequests,
+    completedDonations,
+    latestPendingRequest,
+  ] = await Promise.all([
+    User.countDocuments({ status: "active" }),
+    DonationRequest.countDocuments(),
+    DonationRequest.countDocuments({ donationStatus: "pending" }),
+    DonationRequest.countDocuments({ donationStatus: "done" }),
+    DonationRequest.findOne({ donationStatus: "pending" })
+      .sort({ createdAt: -1 })
+      .select(
+        "recipientName hospitalName recipientDistrict recipientUpazila bloodGroup donationDate donationTime donationStatus"
+      ),
+  ]);
+
+  res.status(200).json({
+    ok: true,
+    data: {
+      totalActiveDonors,
+      totalRequests,
+      pendingRequests,
+      completedDonations,
+      latestPendingRequest,
+    },
+  });
+}
 
 export async function getDashboardStats(
   _req: AuthenticatedRequest,
