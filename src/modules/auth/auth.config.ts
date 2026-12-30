@@ -21,7 +21,7 @@ export function getBetterAuthHandler(): RequestHandler {
       secret: env.betterAuthSecret,
       baseURL: env.serverUrl,
       basePath: "/api/better-auth",
-      trustedOrigins: [env.clientUrl],
+      trustedOrigins: env.allowedClientUrls,
       emailAndPassword: {
         enabled: true,
       },

@@ -140,7 +140,7 @@ export async function handleSslSuccess(
     );
   }
   res.redirect(
-    `${env.clientUrl}/funding/success?tranId=${encodeURIComponent(tranId)}`
+    `${env.primaryClientUrl}/funding/success?tranId=${encodeURIComponent(tranId)}`
   );
 }
 
@@ -156,7 +156,7 @@ export async function handleSslFail(
     );
   }
   res.redirect(
-    `${env.clientUrl}/funding/fail?tranId=${encodeURIComponent(tranId)}&reason=failed`
+    `${env.primaryClientUrl}/funding/fail?tranId=${encodeURIComponent(tranId)}&reason=failed`
   );
 }
 
@@ -172,6 +172,6 @@ export async function handleSslCancel(
     );
   }
   res.redirect(
-    `${env.clientUrl}/funding/fail?tranId=${encodeURIComponent(tranId)}&reason=canceled`
+    `${env.primaryClientUrl}/funding/fail?tranId=${encodeURIComponent(tranId)}&reason=canceled`
   );
 }

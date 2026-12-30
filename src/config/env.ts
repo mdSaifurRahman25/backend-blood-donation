@@ -24,12 +24,24 @@ function getPort(key: string, fallback: number): number {
   return parsed;
 }
 
+const rawClientUrl = getEnvOrDefault("CLIENT_URL", "http://localhost:3000");
+const allowedClientUrls = rawClientUrl
+  .split(",")
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
+  .filter(Boolean);
+const primaryClientUrl = allowedClientUrls[0] ?? "http://localhost:3000";
+
 export const env = {
   nodeEnv: getEnvOrDefault("NODE_ENV", "development"),
   port: getPort("PORT", 5000),
   mongoUri: getEnvOrDefault("MONGODB_URI", ""),
-  clientUrl: getEnvOrDefault("CLIENT_URL", "http://localhost:3000"),
-  serverUrl: getEnvOrDefault("SERVER_URL", "http://localhost:5000"),
+  clientUrl: rawClientUrl,
+  primaryClientUrl,
+  allowedClientUrls,
+  serverUrl: getEnvOrDefault("SERVER_URL", "http://localhost:5000").replace(
+    /\/+$/,
+    ""
+  ),
   jwtSecret: getEnvOrDefault("JWT_SECRET", "dev-bloodlink-jwt-secret-change-me"),
   jwtExpiresIn: getEnvOrDefault("JWT_EXPIRES_IN", "7d"),
   betterAuthSecret: getEnvOrDefault(
