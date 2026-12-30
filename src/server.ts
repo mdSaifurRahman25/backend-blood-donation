@@ -1,5 +1,5 @@
 import express from "express";
-import type { Request, Response } from "express";
+import type { NextFunction, Request, Response } from "express";
 import cors from "cors";
 import { env } from "./config/env.js";
 import { connectDB, getDatabaseStatus } from "./config/db.js";
@@ -20,14 +20,18 @@ const app = express();
 
 const allowedOrigins = env.clientUrl
   .split(",")
-  .map((origin) => origin.trim())
+  .map((origin) => origin.trim().replace(/\/+$/, ""))
   .filter(Boolean);
 
 app.use(
   cors({
     origin(origin, callback) {
-      // Allow server-to-server requests, SSLCommerz callbacks, and configured client origins
-      if (!origin || allowedOrigins.includes(origin)) {
+      if (!origin) {
+        callback(null, true);
+        return;
+      }
+      const normalized = origin.replace(/\/+$/, "");
+      if (allowedOrigins.includes(normalized)) {
         callback(null, true);
         return;
       }
@@ -36,6 +40,16 @@ app.use(
     credentials: true,
   })
 );
+
+// Ensure MongoDB is connected on serverless cold starts before handling requests
+app.use(async (_req: Request, _res: Response, next: NextFunction) => {
+  try {
+    await connectDB();
+    next();
+  } catch (error) {
+    next(error);
+  }
+});
 
 app.all("/api/better-auth/*splat", (req, res, next) => {
   return getBetterAuthHandler()(req, res, next);
@@ -69,7 +83,7 @@ app.use(notFoundHandler);
 app.use(globalErrorHandler);
 
 /**
- * Connects to MongoDB first, then starts listening for HTTP requests.
+ * Connects to MongoDB first, then starts listening for HTTP requests locally.
  */
 async function startServer(): Promise<void> {
   try {
@@ -83,4 +97,8 @@ async function startServer(): Promise<void> {
   }
 }
 
-void startServer();
+if (!process.env.VERCEL) {
+  void startServer();
+}
+
+export default app;

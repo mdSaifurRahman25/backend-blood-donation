@@ -6,8 +6,8 @@ Express 5 + TypeScript + MongoDB/Mongoose REST API powering the **BloodLink** bl
 BloodLink connects blood donors, patients, volunteers, and administrators across all 64 districts of Bangladesh. This backend handles authentication, role-based access control (RBAC), blood donation request workflows, donor search, SSLCommerz community funding, dashboard analytics aggregations, contact submissions, and an AI-powered blood donation assistant.
 
 ## Live URL
-- **API Base URL:** `https://your-backend-deployment-url.vercel.app` *(update after deployment)*
-- **Frontend Live URL:** `https://your-frontend-deployment-url.vercel.app` *(update after deployment)*
+- **API Base URL:** https://backend-blood-donation.vercel.app
+- **Frontend Live URL:** https://frontend-blood-donation-ruby.vercel.app
 
 ## Key Features
 - **Authentication & Security:** BetterAuth (MongoDB adapter) + JWT (`Bearer` token and `httpOnly` cookie) + `bcryptjs` password hashing.

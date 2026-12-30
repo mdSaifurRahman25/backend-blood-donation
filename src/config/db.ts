@@ -8,6 +8,9 @@ const READY_STATE_LABELS: Record<number, string> = {
   3: "disconnecting",
 };
 
+let connectionPromise: Promise<typeof mongoose> | null = null;
+let listenersAttached = false;
+
 /**
  * Returns the current Mongoose connection state as a human-readable label.
  */
@@ -16,24 +19,38 @@ export function getDatabaseStatus(): string {
 }
 
 /**
- * Connects to MongoDB via Mongoose and attaches lifecycle listeners.
+ * Connects to MongoDB via Mongoose with connection reuse for serverless runtimes.
  */
 export async function connectDB(): Promise<typeof mongoose> {
   if (!env.mongoUri) {
     throw new Error("Missing MONGODB_URI environment variable");
   }
 
-  mongoose.connection.on("disconnected", () => {
-    console.warn("MongoDB disconnected");
-  });
+  if (mongoose.connection.readyState === 1) {
+    return mongoose;
+  }
 
-  mongoose.connection.on("error", (err) => {
-    console.error("MongoDB connection error:", err);
-  });
+  if (!listenersAttached) {
+    listenersAttached = true;
+    mongoose.connection.on("disconnected", () => {
+      connectionPromise = null;
+      console.warn("MongoDB disconnected");
+    });
 
-  const conn = await mongoose.connect(env.mongoUri);
-  console.log(
-    `MongoDB connected: ${conn.connection.host}/${conn.connection.name}`
-  );
-  return conn;
+    mongoose.connection.on("error", (err) => {
+      connectionPromise = null;
+      console.error("MongoDB connection error:", err);
+    });
+  }
+
+  if (!connectionPromise) {
+    connectionPromise = mongoose.connect(env.mongoUri).then((conn) => {
+      console.log(
+        `MongoDB connected: ${conn.connection.host}/${conn.connection.name}`
+      );
+      return conn;
+    });
+  }
+
+  return connectionPromise;
 }
