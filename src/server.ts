@@ -16,6 +16,7 @@ import statsRoutes from "./modules/stats/stats.routes.js";
 import chatbotRoutes from "./modules/chatbot/chatbot.routes.js";
 import contactRoutes from "./modules/contact/contact.routes.js";
 import partnerGroupRoutes from "./modules/partner-groups/partner-group.routes.js";
+import emergencyRoutes from "./modules/emergency/emergency.routes.js";
 
 const app = express();
 
@@ -80,6 +81,7 @@ app.use("/api/stats", statsRoutes);
 app.use("/api/chatbot", chatbotRoutes);
 app.use("/api/contact", contactRoutes);
 app.use("/api/partner-groups", partnerGroupRoutes);
+app.use("/api/emergency", emergencyRoutes);
 
 app.use(notFoundHandler);
 app.use(globalErrorHandler);
