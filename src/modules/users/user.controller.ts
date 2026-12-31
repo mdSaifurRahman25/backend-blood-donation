@@ -69,6 +69,7 @@ export async function searchDonors(req: Request, res: Response): Promise<void> {
 
   const filter: Record<string, unknown> = {
     status: "active",
+    isAvailable: { $ne: false },
   };
 
   if (bloodGroup) {

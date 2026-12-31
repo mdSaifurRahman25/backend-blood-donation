@@ -145,7 +145,10 @@ export async function verifyEmergencyOtp(
   record.expiresAt = new Date(Date.now() + 30 * 60 * 1000);
   await record.save();
 
-  const { user, isNewAccount } = await findOrCreatePhoneUser(phone);
+  const intent = typeof body.intent === "string" ? body.intent.trim() : "requester";
+  const { user, isNewAccount } = await findOrCreatePhoneUser(phone, {
+    isAvailable: intent === "donor",
+  });
   const token = signAuthToken(user);
   setAuthCookie(res, token);
 
@@ -416,8 +419,15 @@ export async function respondToEmergencyRequest(
         );
       }
       normalizedPhone = otpRecord.phone;
-      const result = await findOrCreatePhoneUser(otpRecord.phone, donorName);
+      const result = await findOrCreatePhoneUser(otpRecord.phone, {
+        preferredName: donorName,
+        isAvailable: true,
+      });
       linkedUser = result.user;
+      if (!linkedUser.isAvailable) {
+        linkedUser.isAvailable = true;
+        await linkedUser.save();
+      }
       issuedToken = signAuthToken(linkedUser);
       setAuthCookie(res, issuedToken);
     }

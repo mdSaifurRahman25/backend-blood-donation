@@ -200,12 +200,14 @@ export function refreshJwtToken(
 }
 
 /**
- * Finds an existing user by normalized BD phone or auto-creates a donor account.
+ * Finds an existing user by normalized BD phone or auto-creates a member account.
+ * Emergency requesters default to `isAvailable: false`; donors accepting a slot default to `true`.
  */
 export async function findOrCreatePhoneUser(
   phone: string,
-  preferredName?: string
+  options: { preferredName?: string; isAvailable?: boolean } = {}
 ): Promise<{ user: IUserDocument; isNewAccount: boolean }> {
+  const { preferredName, isAvailable = false } = options;
   const existing = await User.findOne({ phone });
   if (existing) {
     return { user: existing, isNewAccount: false };
@@ -226,7 +228,7 @@ export async function findOrCreatePhoneUser(
   }
 
   const created = await User.create({
-    name: preferredName?.trim() || `Donor ${cleanDigits.slice(-4)}`,
+    name: preferredName?.trim() || `Member ${cleanDigits.slice(-4)}`,
     email: fallbackEmail,
     password: hashedPassword,
     phone,
@@ -234,6 +236,7 @@ export async function findOrCreatePhoneUser(
     bloodGroup: "O+",
     district: "Dhaka",
     upazila: "Dhanmondi",
+    isAvailable,
     role: "donor",
     status: "active",
   });
