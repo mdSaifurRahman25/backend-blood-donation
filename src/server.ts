@@ -3,6 +3,7 @@ import type { NextFunction, Request, Response } from "express";
 import cors from "cors";
 import { env } from "./config/env.js";
 import { connectDB, getDatabaseStatus } from "./config/db.js";
+import { getRedisStatus } from "./config/redis.js";
 import {
   globalErrorHandler,
   notFoundHandler,
@@ -60,12 +61,14 @@ app.all("/api/better-auth/*splat", (req, res, next) => {
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-app.get("/health", (_req: Request, res: Response) => {
+app.get("/health", async (_req: Request, res: Response) => {
+  const redis = await getRedisStatus();
   res.status(200).json({
     ok: true,
     message: "Backend is running",
     environment: env.nodeEnv,
     database: getDatabaseStatus(),
+    redis,
   });
 });
 

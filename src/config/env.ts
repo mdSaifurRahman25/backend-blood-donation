@@ -35,7 +35,8 @@ export const env = {
   nodeEnv: getEnvOrDefault("NODE_ENV", "development"),
   port: getPort("PORT", 5000),
   mongoUri:
-    getEnvOrDefault("MONGODB_URI", "") || getEnvOrDefault("MONGO_URI", ""),
+    getEnvOrDefault("MONGO_URI", "") || getEnvOrDefault("MONGODB_URI", ""),
+  redisUrl: getEnvOrDefault("REDIS_URL", ""),
   clientUrl: rawClientUrl,
   primaryClientUrl,
   allowedClientUrls,

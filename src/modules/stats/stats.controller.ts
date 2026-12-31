@@ -1,4 +1,5 @@
 import type { Request, Response } from "express";
+import { cacheGetJson, cacheSetJson } from "../../config/redis.js";
 import type { AuthenticatedRequest } from "../../middlewares/verifyJWT.js";
 import { User } from "../users/user.model.js";
 import { DonationRequest } from "../donations/donation.model.js";
@@ -8,6 +9,12 @@ export async function getPublicStats(
   _req: Request,
   res: Response
 ): Promise<void> {
+  const cached = await cacheGetJson<Record<string, unknown>>("stats:public");
+  if (cached) {
+    res.status(200).json({ ok: true, data: cached, cached: true });
+    return;
+  }
+
   const [
     totalActiveDonors,
     totalRequests,
@@ -26,15 +33,19 @@ export async function getPublicStats(
       ),
   ]);
 
+  const data = {
+    totalActiveDonors,
+    totalRequests,
+    pendingRequests,
+    completedDonations,
+    latestPendingRequest,
+  };
+
+  await cacheSetJson("stats:public", data, 30);
+
   res.status(200).json({
     ok: true,
-    data: {
-      totalActiveDonors,
-      totalRequests,
-      pendingRequests,
-      completedDonations,
-      latestPendingRequest,
-    },
+    data,
   });
 }
 
