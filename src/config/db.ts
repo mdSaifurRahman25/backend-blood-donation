@@ -44,8 +44,14 @@ export async function connectDB(): Promise<typeof mongoose> {
   }
 
   if (!connectionPromise) {
+    const connectOptions: mongoose.ConnectOptions =
+      env.mongoUri.startsWith("mongodb://") &&
+      !env.mongoUri.includes("authSource=")
+        ? { authSource: "admin" }
+        : {};
+
     connectionPromise = mongoose
-      .connect(env.mongoUri)
+      .connect(env.mongoUri, connectOptions)
       .then((conn) => {
         console.log(
           `MongoDB connected: ${conn.connection.host}/${conn.connection.name}`
