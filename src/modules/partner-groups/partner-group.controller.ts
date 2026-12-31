@@ -5,6 +5,11 @@ import type { AuthenticatedRequest } from "../../middlewares/verifyJWT.js";
 import { AppError } from "../../utils/AppError.js";
 import { DONATION_COOLDOWN_DAYS, normalizeBdPhone } from "../../utils/phone.js";
 import { BLOOD_GROUPS, User, type BloodGroup } from "../users/user.model.js";
+import {
+  ClubMembership,
+  type ClubRole,
+  type MembershipStatus,
+} from "./club-membership.model.js";
 import { PartnerGroup } from "./partner-group.model.js";
 
 function toSlug(raw: string): string {
@@ -140,6 +145,13 @@ export async function createPartnerGroup(
     adminEmail: req.user.email,
     adminPhone: normalizedPhone,
     isVerified: req.user.role === "admin",
+  });
+
+  await ClubMembership.create({
+    userId: req.user._id,
+    clubId: created._id,
+    clubRole: "club_admin",
+    status: "approved",
   });
 
   res.status(201).json({
@@ -356,6 +368,205 @@ export async function importGroupDonors(
       skipped,
       failed: errors.length,
       errors: errors.slice(0, 10),
+    },
+  });
+}
+
+/**
+ * Authenticated member requests to join a Partner Blood Club (`club_member`, status: `pending`).
+ */
+export async function requestJoinClub(
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> {
+  if (!req.user) throw new AppError(401, "Authentication required");
+
+  const slug = String(req.params.slug ?? "").toLowerCase().trim();
+  const group = await PartnerGroup.findOne({ slug });
+  if (!group) throw new AppError(404, "Partner club not found");
+
+  const existing = await ClubMembership.findOne({
+    userId: req.user._id,
+    clubId: group._id,
+  });
+
+  if (existing) {
+    res.status(200).json({
+      ok: true,
+      message:
+        existing.status === "approved"
+          ? "You are already a member of this club."
+          : "Your join request is already pending approval.",
+      data: {
+        clubRole: existing.clubRole,
+        status: existing.status,
+      },
+    });
+    return;
+  }
+
+  const membership = await ClubMembership.create({
+    userId: req.user._id,
+    clubId: group._id,
+    clubRole: "club_member",
+    status: "pending",
+  });
+
+  res.status(201).json({
+    ok: true,
+    message: "Join request sent! The Club Admin will review your membership.",
+    data: {
+      clubRole: membership.clubRole,
+      status: membership.status,
+    },
+  });
+}
+
+/**
+ * Lists all club memberships for the currently logged-in user.
+ */
+export async function listMyClubMemberships(
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> {
+  if (!req.user) throw new AppError(401, "Authentication required");
+
+  const memberships = await ClubMembership.find({ userId: req.user._id })
+    .populate("clubId", "name slug district upazila isVerified")
+    .sort({ createdAt: -1 });
+
+  res.status(200).json({
+    ok: true,
+    data: memberships.map((m) => ({
+      _id: String(m._id),
+      clubRole: m.clubRole,
+      status: m.status,
+      club: m.clubId,
+      createdAt: m.createdAt,
+    })),
+  });
+}
+
+/**
+ * Club Admin or Super Admin lists all pending & approved members of a club.
+ */
+export async function listClubMembers(
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> {
+  if (!req.user) throw new AppError(401, "Authentication required");
+
+  const slug = String(req.params.slug ?? "").toLowerCase().trim();
+  const group = await PartnerGroup.findOne({ slug });
+  if (!group) throw new AppError(404, "Partner club not found");
+
+  const isClubAdmin =
+    String(group.adminUserId) === String(req.user._id) ||
+    Boolean(
+      await ClubMembership.exists({
+        userId: req.user._id,
+        clubId: group._id,
+        clubRole: "club_admin",
+        status: "approved",
+      })
+    );
+
+  if (!isClubAdmin && req.user.role !== "admin") {
+    throw new AppError(
+      403,
+      "Only a Club Admin or Super Admin can manage this club's members"
+    );
+  }
+
+  const members = await ClubMembership.find({ clubId: group._id })
+    .populate("userId", "name email bloodGroup district upazila isAvailable")
+    .sort({ status: 1, createdAt: -1 });
+
+  res.status(200).json({
+    ok: true,
+    data: members.map((m) => ({
+      _id: String(m._id),
+      clubRole: m.clubRole,
+      status: m.status,
+      user: m.userId,
+      createdAt: m.createdAt,
+    })),
+  });
+}
+
+/**
+ * Club Admin or Super Admin approves/rejects a member or assigns `club_volunteer` / `club_admin`.
+ */
+export async function updateClubMember(
+  req: AuthenticatedRequest,
+  res: Response
+): Promise<void> {
+  if (!req.user) throw new AppError(401, "Authentication required");
+
+  const slug = String(req.params.slug ?? "").toLowerCase().trim();
+  const membershipId = String(req.params.membershipId ?? "");
+  const group = await PartnerGroup.findOne({ slug });
+  if (!group) throw new AppError(404, "Partner club not found");
+
+  const isClubAdmin =
+    String(group.adminUserId) === String(req.user._id) ||
+    Boolean(
+      await ClubMembership.exists({
+        userId: req.user._id,
+        clubId: group._id,
+        clubRole: "club_admin",
+        status: "approved",
+      })
+    );
+
+  if (!isClubAdmin && req.user.role !== "admin") {
+    throw new AppError(
+      403,
+      "Only a Club Admin or Super Admin can update club member roles"
+    );
+  }
+
+  const body = req.body as Record<string, unknown>;
+  const updates: Partial<{ clubRole: ClubRole; status: MembershipStatus }> = {};
+
+  if (
+    body.clubRole === "club_admin" ||
+    body.clubRole === "club_volunteer" ||
+    body.clubRole === "club_member"
+  ) {
+    updates.clubRole = body.clubRole;
+  }
+
+  if (
+    body.status === "pending" ||
+    body.status === "approved" ||
+    body.status === "rejected"
+  ) {
+    updates.status = body.status;
+  }
+
+  const updated = await ClubMembership.findOneAndUpdate(
+    { _id: membershipId, clubId: group._id },
+    { $set: updates },
+    { new: true }
+  ).populate("userId", "name email bloodGroup district upazila isAvailable");
+
+  if (!updated) throw new AppError(404, "Club membership not found");
+
+  if (updates.status === "approved") {
+    await User.findByIdAndUpdate(updated.userId, {
+      $set: { partnerGroupId: group._id },
+    });
+  }
+
+  res.status(200).json({
+    ok: true,
+    message: "Club member updated successfully",
+    data: {
+      _id: String(updated._id),
+      clubRole: updated.clubRole,
+      status: updated.status,
+      user: updated.userId,
     },
   });
 }
