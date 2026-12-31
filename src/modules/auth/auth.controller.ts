@@ -10,6 +10,7 @@ import {
   type BloodGroup,
   type IUserDocument,
 } from "../users/user.model.js";
+import { serializeUser } from "../users/user.service.js";
 
 export interface JwtPayload {
   userId: string;
@@ -27,22 +28,6 @@ export function signAuthToken(user: IUserDocument): string {
     expiresIn: env.jwtExpiresIn as NonNullable<SignOptions["expiresIn"]>,
   };
   return jwt.sign(payload, env.jwtSecret, options);
-}
-
-function serializeUser(user: IUserDocument) {
-  return {
-    _id: String(user._id),
-    name: user.name,
-    email: user.email,
-    avatar: user.avatar,
-    bloodGroup: user.bloodGroup,
-    district: user.district,
-    upazila: user.upazila,
-    role: user.role,
-    status: user.status,
-    createdAt: user.createdAt,
-    updatedAt: user.updatedAt,
-  };
 }
 
 function setAuthCookie(res: Response, token: string): void {

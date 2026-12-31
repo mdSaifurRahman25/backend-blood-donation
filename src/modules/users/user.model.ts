@@ -1,4 +1,9 @@
-import mongoose, { Schema, type Document, type Model } from "mongoose";
+import mongoose, {
+  Schema,
+  type Document,
+  type Model,
+  type Types,
+} from "mongoose";
 
 export const BLOOD_GROUPS = [
   "A+",
@@ -19,10 +24,16 @@ export interface IUser {
   name: string;
   email: string;
   password: string;
+  phone: string | null;
   avatar: string;
   bloodGroup: BloodGroup;
   district: string;
   upazila: string;
+  lastDonatedAt: Date | null;
+  isAvailable: boolean;
+  telegramChatId: string | null;
+  partnerGroupId: Types.ObjectId | null;
+  reliabilityScore: number;
   role: UserRole;
   status: UserStatus;
   createdAt: Date;
@@ -54,6 +65,12 @@ const userSchema = new Schema<IUserDocument>(
       minlength: [6, "Password must be at least 6 characters"],
       select: false,
     },
+    phone: {
+      type: String,
+      default: null,
+      trim: true,
+      sparse: true,
+    },
     avatar: {
       type: String,
       default: "",
@@ -77,6 +94,31 @@ const userSchema = new Schema<IUserDocument>(
       required: [true, "Upazila is required"],
       trim: true,
     },
+    lastDonatedAt: {
+      type: Date,
+      default: null,
+    },
+    isAvailable: {
+      type: Boolean,
+      default: true,
+    },
+    telegramChatId: {
+      type: String,
+      default: null,
+      trim: true,
+    },
+    partnerGroupId: {
+      type: Schema.Types.ObjectId,
+      ref: "PartnerGroup",
+      default: null,
+      index: true,
+    },
+    reliabilityScore: {
+      type: Number,
+      default: 100,
+      min: 0,
+      max: 100,
+    },
     role: {
       type: String,
       enum: ["donor", "volunteer", "admin"],
@@ -93,7 +135,13 @@ const userSchema = new Schema<IUserDocument>(
   }
 );
 
-userSchema.index({ bloodGroup: 1, district: 1, upazila: 1, status: 1 });
+userSchema.index({
+  bloodGroup: 1,
+  district: 1,
+  upazila: 1,
+  status: 1,
+  isAvailable: 1,
+});
 
 export const User: Model<IUserDocument> =
   mongoose.models.User ?? mongoose.model<IUserDocument>("User", userSchema);

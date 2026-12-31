@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import type { AuthenticatedRequest } from "../../middlewares/verifyJWT.js";
 import { AppError } from "../../utils/AppError.js";
+import { DONATION_COOLDOWN_DAYS, getCooldownInfo } from "../../utils/phone.js";
 import { BLOOD_GROUPS, User, type BloodGroup } from "./user.model.js";
 import {
   serializeUser,
@@ -36,6 +37,18 @@ export async function patchMyProfile(
   if (typeof body.bloodGroup === "string") input.bloodGroup = body.bloodGroup;
   if (typeof body.district === "string") input.district = body.district;
   if (typeof body.upazila === "string") input.upazila = body.upazila;
+  if (typeof body.phone === "string" || body.phone === null) {
+    input.phone = body.phone;
+  }
+  if (typeof body.lastDonatedAt === "string" || body.lastDonatedAt === null) {
+    input.lastDonatedAt = body.lastDonatedAt;
+  }
+  if (typeof body.isAvailable === "boolean") {
+    input.isAvailable = body.isAvailable;
+  }
+  if (typeof body.telegramChatId === "string" || body.telegramChatId === null) {
+    input.telegramChatId = body.telegramChatId;
+  }
 
   const updated = await updateUserProfile(String(req.user._id), input);
 
@@ -73,14 +86,38 @@ export async function searchDonors(req: Request, res: Response): Promise<void> {
     filter.upazila = new RegExp(`^${upazila.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i");
   }
 
+  const onlyEligible = req.query.eligible === "true";
+  if (onlyEligible) {
+    const cutoff = new Date();
+    cutoff.setDate(cutoff.getDate() - DONATION_COOLDOWN_DAYS);
+    filter.isAvailable = { $ne: false };
+    filter.$or = [{ lastDonatedAt: null }, { lastDonatedAt: { $lte: cutoff } }];
+  }
+
   const donors = await User.find(filter)
-    .select("name email avatar bloodGroup district upazila role status createdAt")
-    .sort({ createdAt: -1 })
+    .select(
+      "name email avatar bloodGroup district upazila role status isAvailable lastDonatedAt reliabilityScore createdAt"
+    )
+    .sort({ reliabilityScore: -1, createdAt: -1 })
     .limit(100);
 
   res.status(200).json({
     ok: true,
-    data: donors,
+    data: donors.map((d) => ({
+      _id: String(d._id),
+      name: d.name,
+      email: d.email,
+      avatar: d.avatar,
+      bloodGroup: d.bloodGroup,
+      district: d.district,
+      upazila: d.upazila,
+      role: d.role,
+      status: d.status,
+      isAvailable: d.isAvailable ?? true,
+      reliabilityScore: d.reliabilityScore ?? 100,
+      cooldown: getCooldownInfo(d.lastDonatedAt),
+      createdAt: d.createdAt,
+    })),
   });
 }
 
