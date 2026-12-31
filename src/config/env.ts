@@ -34,7 +34,8 @@ const primaryClientUrl = allowedClientUrls[0] ?? "http://localhost:3000";
 export const env = {
   nodeEnv: getEnvOrDefault("NODE_ENV", "development"),
   port: getPort("PORT", 5000),
-  mongoUri: getEnvOrDefault("MONGODB_URI", ""),
+  mongoUri:
+    getEnvOrDefault("MONGODB_URI", "") || getEnvOrDefault("MONGO_URI", ""),
   clientUrl: rawClientUrl,
   primaryClientUrl,
   allowedClientUrls,
