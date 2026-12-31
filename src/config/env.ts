@@ -52,4 +52,6 @@ export const env = {
   sslcommerzStorePassword: getEnvOrDefault("SSLCOMMERZ_STORE_PASSWORD", ""),
   sslcommerzIsLive: getEnvOrDefault("SSLCOMMERZ_IS_LIVE", "false") === "true",
   geminiApiKey: getEnvOrDefault("GEMINI_API_KEY", ""),
+  googleClientId: getEnvOrDefault("GOOGLE_CLIENT_ID", ""),
+  googleClientSecret: getEnvOrDefault("GOOGLE_CLIENT_SECRET", ""),
 } as const;

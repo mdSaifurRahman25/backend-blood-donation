@@ -60,3 +60,27 @@ export async function verifyJWT(
   req.user = user;
   next();
 }
+
+/**
+ * Attaches `req.user` when a valid JWT is present, without blocking guests.
+ */
+export async function optionalJWT(
+  req: AuthenticatedRequest,
+  _res: Response,
+  next: NextFunction
+): Promise<void> {
+  const token = extractToken(req);
+  if (!token) {
+    next();
+    return;
+  }
+
+  try {
+    const decoded = jwt.verify(token, env.jwtSecret) as JwtPayload;
+    const user = await User.findById(decoded.userId);
+    if (user) req.user = user;
+  } catch {
+    // Ignore invalid/expired token for optional routes
+  }
+  next();
+}

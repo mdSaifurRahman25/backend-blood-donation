@@ -5,6 +5,12 @@ import { AppError } from "../../utils/AppError.js";
 import { maskPhone, normalizeBdPhone } from "../../utils/phone.js";
 import { PartnerGroup } from "../partner-groups/partner-group.model.js";
 import { BLOOD_GROUPS, User, type BloodGroup } from "../users/user.model.js";
+import { serializeUser } from "../users/user.service.js";
+import {
+  findOrCreatePhoneUser,
+  setAuthCookie,
+  signAuthToken,
+} from "../auth/auth.controller.js";
 import { AlertLog } from "./alert-log.model.js";
 import { dispatchTieredAlerts } from "./alert-pipeline.service.js";
 import {
@@ -139,10 +145,22 @@ export async function verifyEmergencyOtp(
   record.expiresAt = new Date(Date.now() + 30 * 60 * 1000);
   await record.save();
 
+  const { user, isNewAccount } = await findOrCreatePhoneUser(phone);
+  const token = signAuthToken(user);
+  setAuthCookie(res, token);
+
   res.status(200).json({
     ok: true,
-    message: "Mobile number verified successfully",
-    data: { otpToken, phone },
+    message: isNewAccount
+      ? "Mobile verified & your BloodLink account is ready!"
+      : "Mobile verified & logged in to your BloodLink account!",
+    data: {
+      otpToken,
+      phone,
+      user: serializeUser(user),
+      token,
+      isNewAccount,
+    },
   });
 }
 
@@ -151,7 +169,7 @@ export async function verifyEmergencyOtp(
  * and immediately triggers Tier 1 free alerts if AUTO_VERIFIED.
  */
 export async function createEmergencyRequest(
-  req: Request,
+  req: AuthenticatedRequest,
   res: Response
 ): Promise<void> {
   const body = req.body as Record<string, unknown>;
@@ -177,20 +195,24 @@ export async function createEmergencyRequest(
   const partnerSlug =
     typeof body.partnerSlug === "string" ? body.partnerSlug.trim() : "";
 
-  if (!otpToken) {
-    throw new AppError(401, "Please verify your mobile number with OTP first");
-  }
+  let requesterPhone = req.user?.phone ?? "";
+  if (!requesterPhone) {
+    if (!otpToken) {
+      throw new AppError(401, "Please verify your mobile number with OTP first");
+    }
 
-  const otpRecord = await OtpRecord.findOne({
-    otpToken,
-    verified: true,
-    expiresAt: { $gt: new Date() },
-  });
-  if (!otpRecord) {
-    throw new AppError(
-      401,
-      "Your OTP verification session expired. Please verify your mobile again."
-    );
+    const otpRecord = await OtpRecord.findOne({
+      otpToken,
+      verified: true,
+      expiresAt: { $gt: new Date() },
+    });
+    if (!otpRecord) {
+      throw new AppError(
+        401,
+        "Your OTP verification session expired. Please verify your mobile again."
+      );
+    }
+    requesterPhone = otpRecord.phone;
   }
 
   if (
@@ -228,7 +250,7 @@ export async function createEmergencyRequest(
 
   const created = await EmergencyRequest.create({
     requestCode: generateRequestCode(),
-    requesterPhone: otpRecord.phone,
+    requesterPhone,
     patientName,
     bloodGroup: bloodGroup as BloodGroup,
     bagsNeeded,
@@ -368,8 +390,40 @@ export async function respondToEmergencyRequest(
   }
 
   if (action === "accept") {
-    const normalizedPhone = normalizeBdPhone(rawDonorPhone);
-    if (!donorName || !normalizedPhone) {
+    const otpToken =
+      typeof body.otpToken === "string" ? body.otpToken.trim() : "";
+    let linkedUser = req.user ?? null;
+    let normalizedPhone = normalizeBdPhone(rawDonorPhone);
+    let issuedToken: string | null = null;
+
+    // Guest donors must verify mobile OTP to prevent fake slot locks, and get an auto Donor account
+    if (!linkedUser) {
+      if (!otpToken) {
+        throw new AppError(
+          401,
+          "Please verify your mobile number with OTP (or log in) to lock this donation slot"
+        );
+      }
+      const otpRecord = await OtpRecord.findOne({
+        otpToken,
+        verified: true,
+        expiresAt: { $gt: new Date() },
+      });
+      if (!otpRecord) {
+        throw new AppError(
+          401,
+          "OTP verification expired. Please verify your mobile number again."
+        );
+      }
+      normalizedPhone = otpRecord.phone;
+      const result = await findOrCreatePhoneUser(otpRecord.phone, donorName);
+      linkedUser = result.user;
+      issuedToken = signAuthToken(linkedUser);
+      setAuthCookie(res, issuedToken);
+    }
+
+    const finalDonorName = donorName || linkedUser.name;
+    if (!finalDonorName || !normalizedPhone) {
       throw new AppError(
         400,
         "Your name and valid Bangladesh mobile number are required to confirm donation"
@@ -387,8 +441,8 @@ export async function respondToEmergencyRequest(
         $inc: { bagsFilled: 1 },
         $push: {
           acceptedSlots: {
-            donorId: req.user?._id ?? null,
-            donorName,
+            donorId: linkedUser._id,
+            donorName: finalDonorName,
             donorPhone: normalizedPhone,
             acceptedAt: new Date(),
             completedAt: null,
@@ -429,6 +483,9 @@ export async function respondToEmergencyRequest(
           mapsUrl: locked.mapsUrl,
           slipImageUrl: locked.slipImageUrl,
         },
+        ...(issuedToken
+          ? { token: issuedToken, user: serializeUser(linkedUser) }
+          : {}),
       },
     });
     return;

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { optionalJWT } from "../../middlewares/verifyJWT.js";
 import {
   createEmergencyRequest,
   getEmergencyRequestByCode,
@@ -13,10 +14,10 @@ const router = Router();
 
 router.post("/send-otp", sendEmergencyOtp);
 router.post("/verify-otp", verifyEmergencyOtp);
-router.post("/requests", createEmergencyRequest);
+router.post("/requests", optionalJWT, createEmergencyRequest);
 router.get("/requests", listEmergencyRequests);
 router.get("/requests/:code", getEmergencyRequestByCode);
-router.post("/requests/:code/respond", respondToEmergencyRequest);
+router.post("/requests/:code/respond", optionalJWT, respondToEmergencyRequest);
 router.get("/transparency", getTransparencyOverview);
 
 export default router;
