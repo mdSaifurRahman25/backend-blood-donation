@@ -62,9 +62,26 @@ export async function listMyPartnerGroups(
 ): Promise<void> {
   if (!req.user) throw new AppError(401, "Authentication required");
 
-  const filter =
-    req.user.role === "admin" ? {} : { adminUserId: req.user._id };
-  const groups = await PartnerGroup.find(filter).sort({ createdAt: -1 });
+  let groups;
+  const roleByClubId = new Map<string, ClubRole>();
+
+  if (req.user.role === "admin") {
+    groups = await PartnerGroup.find({}).sort({ createdAt: -1 });
+  } else {
+    const staffMemberships = await ClubMembership.find({
+      userId: req.user._id,
+      status: "approved",
+      clubRole: { $in: ["club_admin", "club_volunteer"] },
+    });
+    const clubIds = staffMemberships.map((m) => {
+      roleByClubId.set(String(m.clubId), m.clubRole);
+      return m.clubId;
+    });
+
+    groups = await PartnerGroup.find({
+      $or: [{ adminUserId: req.user._id }, { _id: { $in: clubIds } }],
+    }).sort({ createdAt: -1 });
+  }
 
   const enriched = await Promise.all(
     groups.map(async (g) => {
@@ -72,6 +89,13 @@ export async function listMyPartnerGroups(
         partnerGroupId: g._id,
         status: "active",
       });
+      const isOwnerOrSuperAdmin =
+        req.user?.role === "admin" ||
+        String(g.adminUserId) === String(req.user?._id);
+      const myClubRole: ClubRole = isOwnerOrSuperAdmin
+        ? "club_admin"
+        : (roleByClubId.get(String(g._id)) ?? "club_volunteer");
+
       return {
         _id: String(g._id),
         name: g.name,
@@ -85,6 +109,7 @@ export async function listMyPartnerGroups(
         isVerified: g.isVerified,
         totalMatches: g.totalMatches,
         donorCount,
+        myClubRole,
         createdAt: g.createdAt,
       };
     })
@@ -267,11 +292,20 @@ export async function importGroupDonors(
   const group = await PartnerGroup.findOne({ slug });
   if (!group) throw new AppError(404, "Partner group not found");
 
-  const isGroupOwner = String(group.adminUserId) === String(req.user._id);
-  if (!isGroupOwner && req.user.role !== "admin") {
+  const isClubStaff =
+    String(group.adminUserId) === String(req.user._id) ||
+    Boolean(
+      await ClubMembership.exists({
+        userId: req.user._id,
+        clubId: group._id,
+        clubRole: { $in: ["club_admin", "club_volunteer"] },
+        status: "approved",
+      })
+    );
+  if (!isClubStaff && req.user.role !== "admin") {
     throw new AppError(
       403,
-      "Only this partner group's admin or a Super Admin can import donors"
+      "Only this club's admin/volunteer or a Super Admin can import donors"
     );
   }
 
@@ -460,21 +494,21 @@ export async function listClubMembers(
   const group = await PartnerGroup.findOne({ slug });
   if (!group) throw new AppError(404, "Partner club not found");
 
-  const isClubAdmin =
+  const isClubStaff =
     String(group.adminUserId) === String(req.user._id) ||
     Boolean(
       await ClubMembership.exists({
         userId: req.user._id,
         clubId: group._id,
-        clubRole: "club_admin",
+        clubRole: { $in: ["club_admin", "club_volunteer"] },
         status: "approved",
       })
     );
 
-  if (!isClubAdmin && req.user.role !== "admin") {
+  if (!isClubStaff && req.user.role !== "admin") {
     throw new AppError(
       403,
-      "Only a Club Admin or Super Admin can manage this club's members"
+      "Only a Club Admin, Club Volunteer, or Super Admin can view this club's members"
     );
   }
 
